@@ -38,7 +38,7 @@ struct Paths {
 struct Track {
     string id, title, artist, album, cover, alg, source, sourceId, original;
     int duration = 0;
-    bool liked = false, available = true;
+    bool liked = false, available = true, recommended = false;
 };
 struct Playlist {
     string id, title, cover;
@@ -52,7 +52,7 @@ struct Library {
 struct Bridge;
 struct Stream {
     string url;
-    int rate = 0;
+    int rate = 0, requestedRate = 0;
     int64_t size = 0;
     bool trial = false;
     int start = 0, end = 0;
@@ -64,7 +64,7 @@ struct Line {
 };
 vector<Line> lyrics(const string& raw);
 int currentLine(const vector<Line>& lines, int ms);
-enum class Order { Sequential, RepeatAll, RepeatOne, Shuffle };
+enum class Order { Sequential, RepeatAll, RepeatOne, Shuffle, Heartbeat };
 struct Queue {
     vector<Track> tracks;
     int index = -1;

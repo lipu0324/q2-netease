@@ -1,4 +1,4 @@
-Q2 Netease 0.4.1 is an independent card application. It is not a NetEase
+Q2 Netease 0.4.3 is an independent card application. It is not a NetEase
 or Shanling release. The home illustration is original to this project.
 The ZIP contains no music, account artwork or user data.
 

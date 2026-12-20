@@ -180,7 +180,7 @@ Service::Service(Paths p, Network n, Cancel cancel)
     uname(&os);
     for (auto& [k, x] : Params{{"osVer", os.release}, {"netStatus", "wifi"}})
         if (value(device[k]).empty()) device[k] = x;
-    device["appVer"] = "0.4.1";
+    device["appVer"] = "0.4.3";
     auto id = readFile(paths.data + "/device", 128);
     if (id.empty()) {
         id = randomId();
@@ -367,6 +367,20 @@ Library Service::list(const Query& q) {
     case Feed::Daily:
         page = call("recommend/songlist/get/v2", fields({{"limit", 30}}));
         break;
+    case Feed::Heartbeat:
+        if (star.empty()) star = value(call("playlist/star/get/v2", fields())["id"]);
+        if (star.empty() || q.key.empty()) throw Error("红心歌单不可用");
+        try {
+            page = call("song/play/intelligence/get",
+                        fields({{"playlistId", star},
+                                {"songId", q.key},
+                                {"type", q.fromPlayer ? "fromPlayOne" : "fromPlayAll"},
+                                {"count", 20}}));
+        } catch (const Error& e) {
+            if (e.code == 404) throw Error("暂时没有心动推荐");
+            throw;
+        }
+        break;
     case Feed::Radio:
         if (radioType.empty()) {
             auto modes = call("private/fm/roaming/category", fields());
@@ -401,6 +415,7 @@ Library Service::list(const Query& q) {
         if (q.type == Feed::Heart) t.liked = true;
         lib.tracks.push_back(std::move(t));
     }
+    if (q.type == Feed::Heartbeat) lib.total = int(lib.tracks.size());
     return lib;
 }
 
@@ -409,7 +424,7 @@ vector<Line> Service::getLyrics(const string& id) {
     return lyrics(value(call("song/lyric/get/v2", fields({{"songId", id}}))["lyric"]));
 }
 Stream Service::resolve(const string& id, int bitrate, const string& original) {
-    if (cli) return cli->resolve(id, original);
+    if (cli) return cli->resolve(id, original, bitrate);
     auto data = call("song/playurl/get/v2", fields({{"songId", id}, {"bitrate", bitrate}}));
     if (value(data["url"]).empty()) throw Error("暂无播放权限");
     Stream m;

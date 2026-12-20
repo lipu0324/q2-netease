@@ -99,13 +99,42 @@ def run(args):
             p = app.wait(phase="paused", position=(187 - 22) * p["duration"] // 331)
             assert p["position"] >= 4000, p
             assert app.event("screen").getpixel((161, 252)) == (255, 81, 101)
-            app.key(171)
-            app.wait(phase="playing")
             app.key(170)
             app.wait(page="details")
-            app.tap(150, 233)
+            calls = (data / "playcalls").read_bytes()
+            pos = app.event()["position"]
+            for rate in (320, 999, 1999, 128):
+                app.tap(142, 273)
+                app.wait(page="details", rate=rate, phase="paused", position=pos)
+            for case in ("unsupported", "late", "ok"):
+                if case != "ok":
+                    (data / case).touch()
+                for order in (2, 3):
+                    app.tap(36, 273)
+                    app.wait(page="details", order=order, phase="paused", position=pos)
+                app.tap(36, 273)
+                if case == "unsupported":
+                    app.wait(toast="当前 CLI 未提供心动模式")
+                elif case == "late":
+                    app.tap(36, 273)
+                    time.sleep(1.15)
+                else:
+                    app.wait(order=4, queue=3, phase="paused", position=pos)
+                    assert (data / "seeds").read_text().splitlines()[-1] == f"{1:032x}"
+                    app.tap(36, 273)
+                app.wait(order=0, page="details", queue=5, position=pos, phase="paused")
+                if case != "ok":
+                    (data / case).unlink()
+            assert calls == (data / "playcalls").read_bytes()
+            print(
+                "Player heartbeat from current track, cancellation, rollback and CLI quality passed",
+                flush=True,
+            )
+            app.key(171)
+            app.wait(phase="playing")
+            app.tap(87, 273)
             app.wait(page="details", liked=True)
-            app.tap(150, 233)
+            app.tap(87, 273)
             app.wait(liked=False)
             (data / "stall").touch()
             app.key(223)
@@ -168,7 +197,41 @@ def run(args):
             app.key()
             app.wait(phase="playing", liked=True, song=f"{31:032x}")
             app.key(170)
+            for case, error in [
+                ("unsupported", "当前 CLI 未提供心动模式"),
+                ("empty", "暂时没有心动推荐"),
+                ("blocked", "心动推荐暂无可播歌曲"),
+            ]:
+                (data / case).touch()
+                app.tap(248, 22)
+                app.wait(title="心动模式", error=error, queue=2, song=f"{31:032x}")
+                app.key(170)
+                (data / case).unlink()
+            (data / "late").touch()
+            app.tap(248, 22)
+            app.wait(title="心动模式", pending=True)
             app.key(170)
+            (data / "late").unlink()
+            app.wait(title="我喜欢的音乐", queue=2)
+            app.tap(248, 22)
+            app.wait(
+                page="details",
+                phase="playing",
+                song=f"{4:032x}",
+                index=1,
+                queue=4,
+                recommended=True,
+            )
+            assert (data / "seeds").read_text().splitlines()[-1] == f"{31:032x}"
+            app.key(223)
+            app.wait(phase="playing", liked=True, recommended=False, song=f"{1:032x}")
+            app.key(170)
+            app.key(170)
+            app.key(170)
+            print(
+                "CLI heartbeat, unavailable, empty, cancellation, seed and skip passed",
+                flush=True,
+            )
             app.tap(85, 238)
             app.wait(page="lists", count=31, pending=False)
             app.event("w -240")
@@ -198,13 +261,25 @@ def run(args):
             app.key(170)
             app.tap(349, 25)
             app.wait(page="settings")
-            app.key()
-            app.wait(toast="官方 CLI 自动选择音质")
+            app.wait(rate=128)
+            before = (data / "requests").read_text()
+            for rate in (320, 999, 1999, 128, 320):
+                app.key()
+                app.wait(rate=rate, toast="下次播放时生效")
+            assert (data / "requests").read_text() == before
+            app.key(170)
+            app.key(223)
+            app.wait(phase="playing", song=f"{5:032x}")
+            assert (data / "requests").read_text().splitlines()[-1] == "320"
+            print(
+                "All four CLI bitrate settings and next-track request passed",
+                flush=True,
+            )
         no_orphans(s)
         assert (data / ".cli-app").read_text() == "simulation"
         (data / "private.pem").unlink()
         with Session(s, args.binary) as app:
-            app.wait(page="home")
+            app.wait(page="home", rate=320)
             app.tap(297, 25)
             app.wait(page="search")
             app.event("text 等待")
@@ -244,6 +319,28 @@ def run(args):
             app.key()
             app.wait(page="details", phase="playing", lines=2)
             assert (data / "calls").read_text().count("lyrics5") == before + 1
+            for mode in (2, 3, 4):
+                app.tap(36, 273)
+                app.wait(order=mode, page="details", song=f"{5:032x}")
+            app.key(223)
+            app.wait(order=4, phase="playing", song=f"{4:032x}", recommended=True)
+            app.key(171)
+            pos = app.wait(phase="paused")["position"]
+            app.tap(36, 273)
+            app.wait(
+                order=0,
+                phase="paused",
+                position=pos,
+                index=1,
+                queue=2,
+                song=f"{4:032x}",
+            )
+            app.key(222)
+            app.wait(phase="playing", index=0, song=f"{5:032x}")
+            print(
+                "Heartbeat next track and original queue restore without restart passed",
+                flush=True,
+            )
             app.key(170)
             app.key(170)
             app.key(170)

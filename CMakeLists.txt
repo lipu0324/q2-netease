@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(q2-netease VERSION 0.4.1 LANGUAGES C CXX)
+project(q2-netease VERSION 0.4.3 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(Q2_DEVICE "Target the Q2 framebuffer and ALSA" OFF)

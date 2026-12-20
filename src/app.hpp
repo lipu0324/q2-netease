@@ -34,6 +34,10 @@ struct Screen {
     uint64_t serial = 0;
     ClockMs started = 0;
     std::shared_ptr<int> lifetime = std::make_shared<int>(0);
+    bool canHeartbeat() const {
+        return page == Page::Songs && query.type == Feed::Heart && !pending && error.empty() &&
+               !content.tracks.empty();
+    }
     Screen(Page which, string name = {}) : page(which), title(std::move(name)) {}
 };
 enum Action {
@@ -52,6 +56,8 @@ enum Action {
     Seek = -13,
     PreviousView = -14,
     ClearQueue = -15,
+    Heartbeat = -16,
+    Quality = -17,
     Add = 10000,
     Remove = 20000
 };
@@ -102,7 +108,7 @@ class App {
     Queue queue;
     Status state;
     string user, toast, qrUrl, loginError, fatal;
-    int qrStatus = 0, bitrate = 320, wheel = 0, downX = -1, downY = 0, downAction = 0;
+    int qrStatus = 0, bitrate = 320, cliRate = 128, wheel = 0, downX = -1, downY = 0, downAction = 0;
     int lyricRow = -1;
     ClockMs lyricMovedAt = 0;
     ClockMs busyAt = 0, fetchAt = 0;
@@ -136,6 +142,12 @@ class App {
     void favorite();
     void extend(bool wait);
     std::optional<Query> continuation;
+    struct SavedQueue {
+        Queue songs;
+        std::optional<Query> continuation;
+    };
+    std::optional<SavedQueue> beforeHeartbeat;
+    std::shared_ptr<int> heartbeatRequest;
     bool waitingMore = false;
     void refreshState();
     void choose(int pos);
@@ -146,6 +158,8 @@ class App {
     void record(const Status& s, string end);
     void stop(string reason = "ui", bool keepOutput = false);
     void cycle();
+    void startHeartbeat();
+    void cycleQuality();
     void preferences();
     void showPlayer();
     void act(int id, int x = 0);

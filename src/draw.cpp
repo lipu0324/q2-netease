@@ -359,6 +359,14 @@ void Canvas::icon(Icon kind, int x, int y, Color color) {
         l(-8, 6, -4, 10);
         if (kind == Icon::One) text(x - 5, y, 11, "1", 10, color, Align::Center);
         break;
+    case Icon::Pulse:
+        l(-10, 0, -6, 0);
+        l(-6, 0, -3, -8);
+        l(-3, -8, 1, 8);
+        l(1, 8, 5, -4);
+        l(5, -4, 7, 0);
+        l(7, 0, 10, 0);
+        break;
     case Icon::Shuffle:
         l(-8, 6, -4, 6);
         l(-4, 6, 5, -6);

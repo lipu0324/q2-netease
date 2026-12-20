@@ -171,6 +171,7 @@ const Track* Queue::current() const {
 void Queue::reset(vector<Track> page, int pos, bool fm) {
     tracks = std::move(page);
     radio = fm;
+    if (order == Order::Heartbeat) order = Order::Sequential;
     select(pos);
 }
 void Queue::select(int pos) {

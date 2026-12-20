@@ -1,6 +1,7 @@
 #include "app.hpp"
 #include <algorithm>
 #include <cmath>
+#include <random>
 
 namespace q2 {
 int App::rows() const {
@@ -37,10 +38,18 @@ void App::move(int delta) {
             if (s.page == Page::Home || s.page == Page::Search)
                 s.cursor = ((s.cursor + delta) % n + n) % n;
             else
-                s.cursor = std::clamp(s.cursor + delta, 0, n - 1);
+                s.cursor = std::clamp(s.cursor + delta, s.canHeartbeat() ? -1 : 0, n - 1);
         }
     }
     dirty = true;
+}
+void App::cycleQuality() {
+    if (personal)
+        cliRate = cliRate == 128 ? 320 : cliRate == 320 ? 999 : cliRate == 999 ? 1999 : 128;
+    else
+        bitrate = bitrate == 128 ? 192 : bitrate == 192 ? 320 : bitrate == 320 ? 999 : 128;
+    preferences();
+    notify("下次播放时生效");
 }
 void App::act(int id, int x) {
     dirty = true;
@@ -70,10 +79,24 @@ void App::act(int id, int x) {
         advance(id == Next ? 1 : -1);
         return;
     }
+    if (id == Heartbeat) {
+        if (!s.canHeartbeat()) return;
+        string seed;
+        if (auto song = queue.current(); song && song->liked)
+            seed = song->id;
+        else {
+            std::mt19937 random(static_cast<unsigned>(now()));
+            auto& tracks = s.content.tracks;
+            seed = tracks[std::uniform_int_distribution<size_t>(0, tracks.size() - 1)(random)].id;
+        }
+        open({Feed::Heartbeat, seed}, "心动模式");
+        return;
+    }
     if (id == Heart) {
         favorite();
         return;
     }
+    if (id == Quality) return cycleQuality();
     if (id == Cycle) {
         cycle();
         return;
@@ -109,6 +132,7 @@ void App::act(int id, int x) {
     }
     if (id == ClearQueue || (id >= Remove && queue.tracks.size() == 1)) {
         stop();
+        beforeHeartbeat.reset();
         queue.reset({}, -1, false);
         continuation.reset();
         ++queueId;
@@ -247,13 +271,7 @@ void App::act(int id, int x) {
         break;
     case Page::Settings:
         if (id == 0) {
-            if (personal) {
-                notify("官方 CLI 自动选择音质");
-                return;
-            }
-            bitrate = bitrate == 128 ? 192 : bitrate == 192 ? 320 : bitrate == 320 ? 999 : 128;
-            preferences();
-            notify("下次播放时生效");
+            cycleQuality();
         } else if (id == 1)
             cycle();
         else if (id == 2) {
@@ -270,6 +288,7 @@ void App::act(int id, int x) {
             back();
         else if (!waiting) {
             stop();
+            beforeHeartbeat.reset();
             queue.reset({}, -1, false);
             continuation.reset();
             ++queueId;
@@ -339,7 +358,7 @@ void App::event(const Event& e) {
                 act(Back);
                 break;
             case Key::Center:
-                act(top().cursor);
+                act(top().canHeartbeat() && top().cursor < 0 ? Heartbeat : top().cursor);
                 break;
             case Key::Play:
                 if (top().page != Page::Search) act(Toggle);

@@ -3,10 +3,15 @@
 #include <ctime>
 namespace q2 {
 namespace {
-const char* orderNames[] = {"顺序播放", "列表循环", "单曲循环", "随机播放"};
-constexpr Icon orderIcons[] = {Icon::Ordered, Icon::Repeat, Icon::One, Icon::Shuffle};
+const char* orderNames[] = {"顺序播放", "列表循环", "单曲循环", "随机播放", "心动模式"};
+constexpr Icon orderIcons[] = {Icon::Ordered, Icon::Repeat, Icon::One, Icon::Shuffle, Icon::Pulse};
 constexpr auto middle = Align::Center;
 constexpr auto right = Align::Right;
+string quality(int rate) {
+    if (rate == 1999) return "Hi-Res";
+    if (rate == 999) return "无损";
+    return std::to_string(rate) + " kbps";
+}
 } // namespace
 void App::header(const string& title) {
     canvas.icon(Icon::Back, 24, 23, ink);
@@ -94,6 +99,13 @@ void App::drawList() {
     auto& c = canvas;
     bool q = s.page == Page::Queue;
     header(s.title);
+    if (s.canHeartbeat()) {
+        bool focus = s.cursor < 0;
+        c.glass(208, 6, 108, 34, 17, focus ? Finish::Coral : Finish::Frost);
+        c.icon(Icon::Liked, 228, 23, focus ? ink : red);
+        c.text(246, 22, 66, "心动模式", 15, ink, Align::Left, true);
+        hit(205, 0, 114, 45, Heartbeat);
+    }
     if (q) {
         c.icon(orderIcons[int(queue.order)], 300, 23, rose);
         hit(276, 0, 46, 45, Cycle);
@@ -117,9 +129,10 @@ void App::drawList() {
         return;
     }
     int visible = q ? 4 : queue.current() ? 5 : 6;
-    s.cursor = std::clamp(s.cursor, 0, rows() - 1);
-    s.first = std::clamp(s.first, std::max(0, s.cursor - visible + 1),
-                         std::min(s.cursor, std::max(0, rows() - visible)));
+    s.cursor = std::clamp(s.cursor, s.canHeartbeat() ? -1 : 0, rows() - 1);
+    int row = std::max(0, s.cursor);
+    s.first = std::clamp(s.first, std::max(0, row - visible + 1),
+                         std::min(row, std::max(0, rows() - visible)));
     auto& tracks = q ? queue.tracks : s.content.tracks;
     int n = int(tracks.size() + s.content.lists.size());
     for (int j = 0; j < visible && j + s.first < rows(); j++) {
@@ -154,7 +167,12 @@ void App::drawList() {
             else
                 c.text(14, y + 20, 34, std::to_string(1 + i + (q ? 0 : s.query.offset)), 13, muted,
                        middle);
-            c.text(54, y + 12, 205, t.title, 16, t.available ? ink : quiet, Align::Left,
+            if (t.recommended) {
+                c.rect(54, y + 4, 17, 17, red, 4);
+                c.text(54, y + 12, 17, "荐", 12, ink, middle, true);
+            }
+            int inset = t.recommended ? 23 : 0;
+            c.text(54 + inset, y + 12, 205 - inset, t.title, 16, t.available ? ink : quiet, Align::Left,
                    focus || current);
             c.text(54, y + 31, 230, t.artist, 12, muted);
             c.text(263, y + 20, 51, t.available ? formatTime(t.duration) : "受限", 12, muted, right);
@@ -177,26 +195,43 @@ void App::drawPlayer() {
     } else {
         bool details = top().page == Page::Details;
         if (details) {
-            c.cover(art, 16, 54, 151);
-            const int size = c.fit(t->title, 112, 19, true) == t->title.size() ? 19 : 15;
-            const auto split = c.fit(t->title, 112, size, true);
+            c.cover(art, 16, 25, 151);
+            const int size = c.fit(t->title, 151, 19, true) == t->title.size() ? 19 : 15;
+            const auto split = c.fit(t->title, 151, size, true);
             bool wraps = split < t->title.size();
-            c.text(16, wraps ? 225 : 231, 112, t->title.substr(0, split), size, white, Align::Left,
+            c.text(16, wraps ? 192 : 200, 151, t->title.substr(0, split), size, white, Align::Left,
                    true);
-            if (wraps) c.text(16, 244, 112, t->title.substr(split), size, white, Align::Left, true);
-            c.text(16, wraps ? 266 : 255, 149, t->artist, 14, white, Align::Left, false, 183);
-            c.glass(132, 215, 36, 36, 18, Finish::Frost);
-            c.icon(t->liked ? Icon::Liked : Icon::Heart, 150, 233,
+            if (wraps) c.text(16, 211, 151, t->title.substr(split), size, white, Align::Left, true);
+            c.text(16, wraps ? 232 : 224, 151, t->artist, 14, white, Align::Left, false, 183);
+
+            const bool pulse = queue.order == Order::Heartbeat || heartbeatRequest;
+            c.glass(16, 253, 40, 40, 20);
+            c.icon(queue.radio ? Icon::Fm
+                   : pulse     ? Icon::Pulse
+                               : orderIcons[int(queue.order)],
+                   36, 273,
+                   heartbeatRequest ? quiet
+                   : pulse          ? red
+                                    : ink);
+            hit(10, 247, 51, 52, Cycle);
+            c.glass(67, 253, 40, 40, 20);
+            c.icon(t->liked ? Icon::Liked : Icon::Heart, 87, 273,
                    favoriting ? quiet
                    : t->liked ? red
                               : ink);
-            hit(128, 208, 45, 49, Heart);
+            hit(61, 247, 51, 52, Heart);
+            int rate = personal ? cliRate : bitrate;
+            string label = rate >= 999 ? quality(rate) : std::to_string(rate) + "K";
+            c.glass(118, 253, 49, 40, 20);
+            c.text(118, 273, 49, label, rate == 1999 ? 12 : 14, ink, middle, true);
+            hit(112, 247, 62, 52, Quality);
         }
         drawLyrics(details);
     }
     if (!playError.empty() && toast.empty()) {
-        c.glass(15, 245, 345, 50, 19, Finish::Smoke);
-        c.center(270, playError, 15, ink, 318);
+        int y = top().page == Page::Details ? 112 : 245;
+        c.glass(15, y, 345, 50, 19, Finish::Smoke);
+        c.center(y + 25, playError, 15, ink, 318);
     }
 }
 void App::drawLyrics(bool compact) {
@@ -272,6 +307,8 @@ void App::drawSeek() {
     if (waitingMore) msg = "加载下一组…";
     if (!msg.empty())
         c.center(234, msg, 12, rose, 223);
+    else if (playing && playing->requestedRate)
+        c.center(234, "请求 " + quality(playing->requestedRate), 12, muted, 160);
     else if (playing && playing->rate > 0)
         c.center(234,
                  playing->trial         ? "试听"
@@ -318,15 +355,14 @@ void App::drawSettings() {
         c.icon(symbols[i], 36, y + 22, i == 3 ? rose : muted);
         c.text(57, y + 21, 142, names[i], 16, i == 3 ? rose : ink, Align::Left, focused);
         string extra;
-        if (i == 0)
-            extra = personal ? "官方自动" : bitrate == 999 ? "无损" : std::to_string(bitrate) + " kbps";
+        if (i == 0) extra = quality(personal ? cliRate : bitrate);
         if (i == 1) extra = queue.radio ? "私人漫游" : orderNames[int(queue.order)];
         if (i == 3) extra = user;
         c.text(198, y + 21, 122, extra, 14, muted, right);
         c.icon(Icon::More, 341, y + 21, muted);
         hit(12, y, 351, 45, i);
     }
-    c.center(295, "Q2 Netease    /    0.4.1", 13, quiet);
+    c.center(295, "Q2 Netease    /    0.4.3", 13, quiet);
 }
 void App::render() {
     auto& c = canvas;

@@ -3,6 +3,7 @@
 import argparse
 from array import array
 import math
+import json
 import os
 from pathlib import Path
 import socket
@@ -212,12 +213,37 @@ def test(s, args):
         tap(348, 22)
         wait(lambda: frame(s.root).tobytes() != words.tobytes())
         details = shot("details")
-        sleeve = (16, 54, 167, 205)
+        sleeve = (16, 25, 167, 176)
         assert entry.crop(sleeve).tobytes() == details.crop(sleeve).tobytes()
         assert entry.crop(sleeve).tobytes() != cover.crop(sleeve).tobytes()
-        tap(150, 233)
-        wait(lambda: frame(s.root).getpixel((150, 233)) == (255, 81, 101))
+        tap(87, 273)
+        wait(lambda: frame(s.root).getpixel((87, 273)) == (255, 81, 101))
         shot("loved")
+        data = s.root / "userdata"
+        for rate in (320, 999, 1999, 128):
+            tap(142, 273)
+            wait(
+                lambda: json.loads((data / "prefs.json").read_text())["cliRate"] == rate
+            )
+        for order in (2, 3):
+            tap(36, 273)
+            wait(
+                lambda: json.loads((data / "prefs.json").read_text())["order"] == order
+            )
+        tap(36, 273)
+        wait(
+            lambda: (data / "seeds").exists()
+            and frame(s.root).getpixel((26, 273)) == (255, 81, 101)
+        )
+        time.sleep(2.35)
+        shot("details-heartbeat")
+        tap(36, 273)
+        wait(lambda: json.loads((data / "prefs.json").read_text())["order"] == 0)
+        assert audio.stat().st_size == pause
+        print(
+            "Release details quality and four modes without resuming paused playback passed",
+            flush=True,
+        )
         key(218)
         wait(lambda: frame(s.root).tobytes() == cover.tobytes())
         print(

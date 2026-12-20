@@ -11,7 +11,6 @@ class OfficialCli {
     int poller = -1;
     bool valid = false;
     string favoriteId;
-    std::unique_ptr<BridgeDirectory> audioDirectory;
     string lyricId, lyricOriginal;
     vector<Line> lyricLines;
     string execute(vector<string> args, bool setup = false, const string& pipe = {});
@@ -29,6 +28,6 @@ class OfficialCli {
     Library list(const Query& q);
     void like(const string& id, bool on);
     vector<Line> getLyrics(const string& id);
-    Stream resolve(const string& id, const string& original);
+    Stream resolve(const string& id, const string& original, int bitrate);
 };
 } // namespace q2

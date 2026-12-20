@@ -33,7 +33,7 @@ tools/test.sh sanitize
 python3 tools/prototype.py
 ```
 
-用浏览器打开 `dist/q2-netease-v0.4.1-preview.html`。在路径后加上 `#playing`、`#lyrics` 或 `#details` 可直接查看三个播放画面。原型不依赖网络，所有图像、键盘数据和合成器都包含在文件里。用触控或鼠标拖动模拟滑动。
+用浏览器打开 `dist/q2-netease-v0.4.3-preview.html`。在路径后加上 `#playing`、`#lyrics` 或 `#details` 可直接查看三个播放画面。原型不依赖网络，所有图像、键盘数据和合成器都包含在文件里。用触控或鼠标拖动模拟滑动。
 
 原型的可选自动化测试需要本机 Chromium 和 playwright-core，测试期间页面处于离线状态。可通过 `CHROMIUM_PATH` 指定浏览器路径。
 
@@ -59,7 +59,7 @@ tools/build.sh mips
 tools/test.sh mips
 tools/build.sh release
 tools/test.sh release
-(cd dist && sha256sum -c q2-netease-v0.4.1.zip.sha256)
+(cd dist && sha256sum -c q2-netease-v0.4.3.zip.sha256)
 ```
 
 建议使用支持 npm 锁文件第三版的 npm 和受维护的主机 Node.js。构建目标固定为 MIPS32r2 小端、o32、硬浮点、FP64、NaN 2008、glibc 2.28。主机多架构 C++ 库供 V8 构建工具使用。完整构建会编译编译器、音频库、mpv 和 Node.js，请避免同时运行两次交叉构建。只改应用 C++ 且依赖已经备好时，使用以下命令快速迭代。
@@ -70,7 +70,7 @@ python3 tools/package.py
 tools/test.sh release
 ```
 
-发布包为 `dist/q2-netease-v0.4.1.zip`。脚本只复制指定的发布文件，核对 ELF ABI、动态库、运行路径、npm 锁定版本和卡目录格式。测试解压到临时目录，校验 SHA-256、官方 CLI 和播放器版本，用临时 RSA 密钥检验首次配置及未登录状态，再启动未插桩的应用、音频适配器和 mpv。测试所需的屏幕、按键、DAC、ALSA 和云端账号响应由测试环境提供。`tests/card.py` 检查直接启动的界面，`tests/background.py` 检查正式入口的后台服务、全屏子进程、播放接管和恢复。两者共用 Q2 临时文件名，按顺序运行。
+发布包为 `dist/q2-netease-v0.4.3.zip`。脚本只复制指定的发布文件，核对 ELF ABI、动态库、运行路径、npm 锁定版本和卡目录格式。测试解压到临时目录，校验 SHA-256、官方 CLI 和播放器版本，用临时 RSA 密钥检验首次配置及未登录状态，再启动未插桩的应用、音频适配器和 mpv。测试所需的屏幕、按键、DAC、ALSA 和云端账号响应由测试环境提供。`tests/card.py` 检查直接启动的界面，`tests/background.py` 检查正式入口的后台服务、全屏子进程、播放接管和恢复。两者共用 Q2 临时文件名，按顺序运行。
 
 ## 整机模拟
 
@@ -110,6 +110,12 @@ PYTHONPATH="../q2-pod/test/fw:tests${PYTHONPATH:+:$PYTHONPATH}" python3 -m pytes
 | `src/service.cpp`、`src/network.cpp`、`src/player.cpp` | 服务分发、厂商接口、HTTPS 请求、封面、重连与 FFmpeg 解码 |
 | `tests/fixture.py`、`tests/flow.py`、`tests/personal.py` | 本机 HTTPS 接口、界面流程、CLI 响应替身和真实 mpv 的组合测试，覆盖后台进程复用、播放意外中断和恢复进度 |
 | `tests/card.py`、`tests/hardware.c`、`tests/vm/` | 发布 ELF、模拟硬件和受限内存下的系统级测试 |
+
+## 心动模式与播放音质
+
+个人应用沿用官方 CLI。通过 `user favorite` 取得红心歌单编号，使用加密的歌单与歌曲编号调用 `recommend heartbeat`。命令由平台动态下发，可在已登录的同一 CLI 环境运行 `ncm-cli commands` 和 `ncm-cli recommend heartbeat --help` 核实。参数参考[公开调用示例](https://github.com/joeseesun/qiaomu-music-player-ncm/blob/main/SKILL.md)。仅具有设备接口授权时才会直接调用[心动模式接口](https://developer.music.163.com/st/developer/document?docId=6e99f4d7cc68445cbbda72ef0c22b528)，并在播放上报中保留推荐的 `alg` 字段。
+
+随包的 ncm-cli 0.1.7 为 `play` 注册了未列在简短帮助中的 `--bitrate` 参数，接受 128、320、999、1999，默认 128。个人模式把选择保存在 `cliRate`，与设备接口的 `rate` 分开。CLI 不提供已下发音源码率的可靠回执，界面只标注请求值。升级 CLI 后需复核参数。设备授权模式的码率说明见[获取歌曲播放 URL](https://developer.music.163.com/st/developer/document?docId=3d2c9f695ff24f4ea37611614b7f7856)。
 
 ## 授权和维护
 

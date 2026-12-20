@@ -31,6 +31,8 @@ if (cmd === "config set") {
 } else if (cmd === "play --song") {
   if (arg("--original-id") !== String(parseInt(arg("--encrypted-id"), 16))) process.exit(2);
   if (!process.env.Q2_AUDIO_PIPE) process.exit(3);
+  if (!["128","320","999","1999"].includes(arg("--bitrate"))) process.exit(12);
+  fs.appendFileSync(root + "/requests",arg("--bitrate") + "\n");
   // The real daemon keeps the first play invocation's environment.
   const envFile = root + "/pipe-" + process.ppid;
   if (fs.existsSync(envFile)) process.env.Q2_AUDIO_PIPE = fs.readFileSync(envFile, "utf8");
@@ -70,7 +72,20 @@ if (cmd === "config set") {
     fs.appendFileSync(root + "/calls","playlist " + arg("--offset") + "\n");
     ok(page(Array.from({length:32},(_,i)=>song(i+1))));
   }
-  else if (cmd === "user favorite") ok({id: "playlist", trackCount:32});
+  else if (cmd === "user favorite") {
+    if (fs.existsSync(root+"/inline")) ok({playlist: {encryptedId:"playlist", tracks:[song(1)]}});
+    else ok({id: "playlist", trackCount:32});
+  }
+  else if (cmd === "recommend heartbeat") {
+    if (arg("--playlistId") !== "playlist" || !/^[0-9a-f]{32}$/.test(arg("--songId")) ||
+        arg("--count") !== "20") process.exit(9);
+    fs.appendFileSync(root + "/seeds", arg("--songId") + "\n");
+    if (fs.existsSync(root+"/unsupported")) out({success:false,message:"当前不支持此命令"});
+    else if (fs.existsSync(root+"/blocked")) ok([song(2),song(3)]);
+    else if (fs.existsSync(root+"/empty")) ok([]);
+    else if (fs.existsSync(root+"/late")) setTimeout(()=>ok([song(1)]), 1000);
+    else ok({songs:[song(2),song(4),{...song(1),liked:true},song(5)]});
+  }
   else if (cmd === "recommend daily") ok({dailySongs: [1,2,3,4,5].map(song)});
   else if (cmd === "recommend fm") {
     if (arg("--type") !== "mode" || arg("--code") !== "DEFAULT" || arg("--limit") !== "3") process.exit(9);

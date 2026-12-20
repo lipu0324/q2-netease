@@ -28,6 +28,7 @@ const paths = {
   folder: "M2 5h7l3 3h10v12H2ZM2 11h20",
   star: "M12 2l3.2 6.5 7.3 1-5.3 5.2 1.2 7.3L12 18.5 5.6 22l1.2-7.3-5.3-5.2 7.3-1Z",
   search: "M17 10A7.3 7.3 0 1 1 2.4 10 7.3 7.3 0 0 1 17 10Zm-2 5 7 7",
+  pulse: "M2 12h4l3-8 4 16 4-12 2 4h3",
   ordered: "M2 6h12M2 12h12M2 18h12m4-9 4 3-4 3Z",
   repeat: "M3 12V7h17l-4-4M21 12v5H4l4 4",
   single: "M3 12V6h17l-3-3M21 12v6H4l3 3M10 11l2-2v6",
@@ -172,12 +173,16 @@ const collections = [
   ["海风吹来", [0, 2, 3, 5]],
   ["傍晚散步", [4, 1, 5]],
 ];
-const modes = ["顺序播放", "列表循环", "单曲循环", "随机播放"];
-const modeIcon = ["ordered", "repeat", "single", "shuffle"];
+const qualities = ["128 kbps", "320 kbps", "无损", "Hi-Res"];
+let quality = 0;
+const modes = ["顺序播放", "列表循环", "单曲循环", "随机播放", "心动模式"];
+const modeIcon = ["ordered", "repeat", "single", "shuffle", "pulse"];
 const playerPages = ["playing", "lyrics", "details"];
 let page = { id: "home" },
   stack = [],
   queue = [],
+  savedQueue = null,
+  recommendations = new Set(),
   at = -1,
   liked = new Set([3, 5]);
 let playing = false,
@@ -275,7 +280,11 @@ function openQueue() {
 }
 function select(i) {
   if (page.id !== "queue") {
+    savedQueue = null;
+    if (order === 4) order = 0;
+    if (page.source === "heartbeat") order = 4;
     queue = [...list()];
+    recommendations = page.recommended || new Set();
     radio = page.source === "radio";
   }
   at = i;
@@ -286,6 +295,9 @@ function select(i) {
 function clearQueue() {
   start(0, false);
   queue = [];
+  savedQueue = null;
+  if (order === 4) order = 0;
+  recommendations = new Set();
   at = -1;
   radio = false;
   while (stack.length && (page.id === "queue" || inPlayer())) page = stack.pop();
@@ -303,8 +315,34 @@ function remove(i) {
   render();
 }
 function changeMode() {
-  if (radio) return toast("私人漫游自动续播");
-  order = (order + 1) % 4;
+  const details = page.id === "details";
+  if (radio) {
+    if (!details) return toast("私人漫游自动续播");
+    radio = false;
+    order = 0;
+  } else if (order === 4) {
+    if (savedQueue) {
+      const id = current().id;
+      queue = savedQueue.tracks;
+      recommendations = savedQueue.recommendations;
+      at = id === queue[savedQueue.at] ? savedQueue.at : queue.indexOf(id);
+      if (at < 0) {
+        at = savedQueue.at + 1;
+        queue.splice(at, 0, id);
+      }
+      savedQueue = null;
+      if (page.id === "queue") page.selection = at;
+    }
+    order = 0;
+  } else if (details && order === 3) {
+    savedQueue = { tracks: queue, at, recommendations };
+    const seed = current().id;
+    queue = [seed, ...all.filter((id) => id !== seed)];
+    recommendations = new Set(queue.slice(1).filter((id) => !liked.has(id)));
+    at = 0;
+    order = 4;
+  } else if (details && order === 0) order = 2;
+  else order = (order + 1) % 4;
   render();
   toast(modes[order]);
 }
@@ -356,7 +394,9 @@ function browse() {
   const isQueue = page.id === "queue";
   const extras = isQueue
     ? tool("order", modeIcon[order], modes[order], "mode") + tool("clearQueue", "trash", "清空队列")
-    : tool("refresh", "refresh", "重新加载", "refresh round glass");
+    : (page.source === "liked" && liked.size
+        ? button("heartbeat", icon("heart") + "心动模式", "heartbeat glass")
+        : "") + tool("refresh", "refresh", "重新加载", "refresh round glass");
   const rows = list()
     .map((id, i) => {
       const live = isQueue ? at === i : current()?.id === id,
@@ -369,8 +409,10 @@ function browse() {
         return `<div class="${rowClass}">${button("album:" + id, album, "track")}</div>`;
       }
       const t = tracks[id];
+      const badge = (isQueue ? recommendations : page.recommended)?.has(id)
+        ? '<b class="recommendation">荐</b>' : "";
       const text = `<span class="index">${live ? icon("wave") : i + 1}</span>
-      <span class="grow meta"><span style="font-weight:${live || selected ? 650 : 400}">${t.name}</span>
+      <span class="grow meta"><span style="font-weight:${live || selected ? 650 : 400}">${badge}${t.name}</span>
       <small>${t.artist}</small></span><span class="duration">${time(t.duration)}</span>`;
       const edit = isQueue
         ? tool("remove:" + i, "cross", "移除" + t.name)
@@ -402,14 +444,18 @@ function player() {
     likedNow ? "取消喜欢" : "喜欢",
     `aria-pressed="${likedNow}"`,
   );
+  const mode = tool("order", radio ? "radio" : modeIcon[order], radio ? "私人漫游" : modes[order],
+    "glass" + (order === 4 && !radio ? " pulse" : ""));
+  const rate = button("quality", qualities[quality].replace(" kbps", "K"), "glass rate", "音质 " + qualities[quality]);
   const detail = `<div class="split"><img src="${t.cover}" alt="${t.name}"><strong>${t.name}</strong>
-    <small class="truncate">${t.artist}</small>${heart}</div>${lines(t, true)}`;
+    <small class="truncate">${t.artist}</small>
+    <div class="detail-actions">${mode}${heart}${rate}</div></div>${lines(t, true)}`;
   const body = page.id === "playing" ? art : page.id === "lyrics" ? lines(t, false) : detail;
   return `<div class="player view" data-action="cycle" aria-label="轻点切换封面、歌词和播放详情" tabindex="0">${body}</div>`;
 }
 function options() {
   const items = [
-    ["quality", "equalizer", "在线音质", "官方自动"],
+    ["quality", "equalizer", "在线音质", qualities[quality]],
     ["order", modeIcon[order], "播放模式", radio ? "私人漫游" : modes[order]],
     ["forget", "clock", "清空搜索历史", ""],
     ["ask", "user", "退出登录", "云端旅人"],
@@ -423,7 +469,7 @@ function options() {
       ),
     )
     .join("");
-  return `<div class="view">${header("设置")}<section class="options glass">${items}</section><div class="version">Q2 Netease　 /　 0.4.1</div></div>`;
+  return `<div class="view">${header("设置")}<section class="options glass">${items}</section><div class="version">Q2 Netease　 /　 0.4.3</div></div>`;
 }
 function promptPage() {
   if (page.id === "background") {
@@ -568,6 +614,15 @@ function activate(action) {
       return go("songs", { title: "每日推荐", ids: all, source: "daily" });
     case "liked":
       return go("songs", { title: "我喜欢的音乐", source: "liked" });
+    case "heartbeat": {
+      // Fictional local tracks illustrate the UI. No account requests are made.
+      const seed = liked.has(current()?.id) ? current().id : [...liked][0];
+      if (seed === undefined) return;
+      const ids = [seed, ...all.filter((id) => id !== seed)];
+      const recommended = new Set(ids.filter((id) => !liked.has(id)));
+      go("songs", { title: "心动模式", ids, source: "heartbeat", recommended });
+      return select(0);
+    }
     case "radio":
       return go("songs", { title: "私人漫游", ids: [3, 1, 4, 5, 2, 0], source: "radio" });
     case "created":
@@ -627,7 +682,9 @@ function activate(action) {
     case "order":
       return changeMode();
     case "quality":
-      return toast("官方 CLI 自动选择音质");
+      quality = (quality + 1) % qualities.length;
+      render();
+      return toast("演示音质设置 · 合成音频不变");
     case "refresh":
       if (page.source === "radio") {
         page.ids = [...page.ids.slice(2), ...page.ids.slice(0, 2)];
@@ -647,6 +704,8 @@ function activate(action) {
       start(0, false);
       at = -1;
       queue = [];
+      savedQueue = null;
+      if (order === 4) order = 0;
       radio = false;
       stack = [];
       page = { id: kind === "exit" ? "signedOut" : "closed" };
@@ -849,7 +908,7 @@ document.addEventListener("keydown", (event) => {
     step(-1);
     return;
   }
-  if (key === "Enter" && inPlayer() && !event.target.closest(".heart:focus-visible")) {
+  if (key === "Enter" && inPlayer() && !event.target.closest(".detail-actions button:focus-visible")) {
     event.preventDefault();
     cycle();
     return;

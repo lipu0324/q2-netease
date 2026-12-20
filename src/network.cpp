@@ -29,7 +29,7 @@ Request Network::open(const string& url, const Cancel& cancel) const {
     curl_easy_setopt(c, CURLOPT_CAINFO, ca.c_str());
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 2L);
-    curl_easy_setopt(c, CURLOPT_USERAGENT, "Q2-Netease/0.4.1");
+    curl_easy_setopt(c, CURLOPT_USERAGENT, "Q2-Netease/0.4.3");
     curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
     curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, progress);
     curl_easy_setopt(c, CURLOPT_XFERINFODATA, &cancel);

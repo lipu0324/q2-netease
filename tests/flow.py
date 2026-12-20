@@ -140,10 +140,30 @@ def run(binary):
                 before.crop((169, 0, 375, 320)).tobytes()
                 != after.crop((169, 0, 375, 320)).tobytes()
             )
-            app.tap(150, 233)
+            app.tap(87, 273)
             app.wait(page="details", liked=True)
-            app.tap(150, 233)
+            app.tap(87, 273)
             app.wait(page="details", liked=False)
+            app.key(171)
+            pos = app.wait(phase="paused")["position"]
+            for rate in (999, 128, 192, 320):
+                app.tap(142, 273)
+                app.wait(page="details", rate=rate, position=pos, phase="paused")
+            for order, count in [(2, 7), (3, 7), (4, 3), (0, 7)]:
+                app.tap(36, 273)
+                app.wait(
+                    page="details",
+                    order=order,
+                    queue=count,
+                    position=pos,
+                    song="0",
+                    phase="paused",
+                )
+            app.key(171)
+            app.wait(phase="playing")
+            print(
+                "Details mode cycle, quality and uninterrupted track passed", flush=True
+            )
             app.key()
             app.wait(page="playing")
             assert app.event("w 16")["volume"] == 32
@@ -183,7 +203,34 @@ def run(binary):
             app.wait(page="home")
             app.tap(76, 192)
             app.wait(page="songs", title="我喜欢的音乐", count=2, pending=False)
+            s.failures["song/play/intelligence/get"] = 404
+            app.tap(253, 23)
+            app.wait(page="songs", title="心动模式", error="暂时没有心动推荐", queue=7)
             app.key(170)
+            app.event("w 8")
+            app.wait(cursor=-1)
+            app.shot("heartbeat-focus")
+            app.key()
+            app.wait(
+                page="details",
+                phase="playing",
+                song="4",
+                queue=3,
+                index=1,
+                recommended=True,
+            )
+            app.open_queue()
+            app.shot("heartbeat-queue")
+            app.key(170)
+            app.key(170)
+            app.wait(page="songs", title="心动模式")
+            app.key(170)
+            app.wait(title="我喜欢的音乐")
+            app.key(170)
+            print(
+                "Official IoT heartbeat, wheel, filtering, rollback and player entry passed",
+                flush=True,
+            )
             app.event("w -24")
             app.key()
             app.wait(page="lists", pending=False, count=2)
@@ -256,6 +303,7 @@ def run(binary):
             app.wait(qr=801, waiting=False)
         starts = [b for b in s.reports if b["action"] == "startplay"]
         ends = [b for b in s.reports if b["action"] == "play"]
+        assert any(b.get("alg") == "heartbeat-test" for b in starts)
         assert len(starts) == len(ends) > 2, (len(starts), len(ends))
         assert all(0 < b["time"] <= 9 for b in ends)
         assert any(b.get("isAudition") == 1 and b["time"] <= 2 for b in ends)

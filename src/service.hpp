@@ -3,12 +3,13 @@
 #include <map>
 #include <openssl/evp.h>
 namespace q2 {
-enum class Feed { Daily, Heart, Created, Saved, Playlist, Search, Radio };
+enum class Feed { Daily, Heart, Created, Saved, Playlist, Search, Radio, Heartbeat };
 struct Query {
     Feed type = Feed::Daily;
     string key;
     int offset = 0;
     bool refresh = false;
+    bool fromPlayer = false;
 };
 struct Login {
     int status;

@@ -54,7 +54,19 @@ async function exercise(browser, width, height, entry) {
     await page.touchscreen.tap(width * 0.65, height * 0.5);
     await visible("details");
     await noTransport();
-    assert.equal(await page.locator(".player button").count(), 1);
+    assert.equal(await page.locator(".player button").count(), 3);
+    const title = await content(".split strong");
+    for (const mode of ["单曲循环", "随机播放", "心动模式", "顺序播放"]) {
+      await hit("order");
+      await visible("details");
+      assert.equal(await page.locator('.detail-actions [data-action="order"]').getAttribute("aria-label"), mode);
+      assert.equal(await content(".split strong"), title);
+    }
+    for (const rate of ["320K", "无损", "Hi-Res", "128K"]) {
+      await hit("quality");
+      await visible("details");
+      assert.equal(await content(".detail-actions .rate"), rate);
+    }
     await hit("heart");
     await visible("details");
     assert.equal(await page.locator(".heart").getAttribute("aria-pressed"), "true");
@@ -104,6 +116,13 @@ async function exercise(browser, width, height, entry) {
     await visible("home");
     await hit("liked");
     assert.equal(await page.locator(".track").count(), 3);
+    await hit("heartbeat");
+    await visible("details");
+    await key("Escape");
+    await visible("songs");
+    assert.equal(await content(".bar h2"), "心动模式");
+    assert.equal(await page.locator(".recommendation").count(), 3);
+    await hit("back");
     await hit("back");
     await hit("find");
     for (const n of "3364") await hit("key:" + n);
@@ -150,6 +169,10 @@ async function exercise(browser, width, height, entry) {
     await key("Escape");
     await hit("back");
     await hit("options");
+    for (const option of ["320 kbps", "无损", "Hi-Res", "128 kbps"]) {
+      await hit("quality");
+      assert.equal(await content('[data-action="quality"] small'), option);
+    }
     await hit("forget");
     await hit("ask");
     await hit("exit");
@@ -169,7 +192,7 @@ async function exercise(browser, width, height, entry) {
 }
 
 (async () => {
-  const entry = pathToFileURL(resolve(process.argv[2] || "dist/q2-netease-v0.4.1-preview.html")).href;
+  const entry = pathToFileURL(resolve(process.argv[2] || "dist/q2-netease-v0.4.3-preview.html")).href;
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
     headless: true,

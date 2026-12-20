@@ -36,7 +36,7 @@ JsonValue App::inspect() const {
     v["queue"] = int(queue.tracks.size());
     v["index"] = queue.index;
     v["order"] = int(queue.order);
-    v["rate"] = bitrate;
+    v["rate"] = personal ? cliRate : bitrate;
     v["volume"] = audio.level.load();
     v["radio"] = queue.radio;
     v["art"] = art.size;
@@ -54,6 +54,7 @@ JsonValue App::inspect() const {
     if (auto t = queue.current()) {
         v["song"] = t->id;
         v["liked"] = t->liked;
+        v["recommended"] = t->recommended;
     }
     return v;
 }

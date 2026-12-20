@@ -68,9 +68,9 @@ const JsonValue& data(const JsonValue& reply) {
 const JsonValue* rows(const JsonValue& v, bool playlists, int depth = 0) {
     if (v.isArray()) return &v;
     if (depth >= 4 || !v.isObject()) return nullptr;
-    for (auto key :
-         {"records", "items", "list", "data", "result", "playlist", "playlists", "songs", "tracks",
-          "songList", "dailySongs", "recommend", "resources", "favorites", "dailyRecommend", "radio"}) {
+    for (auto key : {"records", "items", "list", "data", "result", "playlist", "playlists", "songs",
+                     "tracks", "songList", "dailySongs", "recommend", "resources", "favorites",
+                     "heartbeat", "dailyRecommend", "radio"}) {
         if (playlists && (string(key) == "songs" || string(key) == "tracks")) continue;
         if (auto r = rows(v[key], playlists, depth + 1)) return r;
     }
@@ -197,17 +197,24 @@ string OfficialCli::execute(vector<string> args, bool setup, const string& pipe)
         throw;
     }
     close(channel[0]);
+    if (WIFEXITED(status) && WEXITSTATUS(status) != 0 && output.empty() && args.size() >= 2 &&
+        args[0] == "recommend" && args[1] == "heartbeat")
+        throw Error("心动模式不可用，请检查网络或权限");
     if (!WIFEXITED(status) || (WEXITSTATUS(status) != 0 && (setup || output.empty())))
         throw Error(setup ? "配置官方 CLI 失败" : "CLI 执行失败，请检查网络", setup ? -3 : 0);
     return output;
 }
 JsonValue OfficialCli::run(vector<string> args, const string& intent, const string& pipe) {
+    bool heartbeat = args.size() >= 2 && args[0] == "recommend" && args[1] == "heartbeat";
     if (!intent.empty()) args.insert(args.end(), {"--userInput", intent});
     auto output = execute(std::move(args), false, pipe);
     // ncm-cli can start mpv successfully without printing JSON. For playback
     // only, the IPC connection and PCM frames confirm that audio really starts.
     if (!pipe.empty() && output.find_first_not_of(" \r\n\t") == string::npos)
         return JsonValue(Json::objectValue);
+    if (heartbeat && (output.find("Usage: ncm-cli") != string::npos ||
+                      output.find("unknown command") != string::npos))
+        throw Error("当前 CLI 未提供心动模式");
     auto v = object(output);
     if (failure(v)) {
         string msg = value(v["message"], value(v["error"]));
@@ -217,6 +224,9 @@ JsonValue OfficialCli::run(vector<string> args, const string& intent, const stri
             valid = false;
             throw Error("授权失效，请重新登录", 1406);
         }
+        if (heartbeat && (msg.find("命令") != string::npos || msg.find("不支持") != string::npos))
+            throw Error("当前 CLI 未提供心动模式");
+        if (heartbeat && code == 404) throw Error("暂时没有心动推荐");
         if (msg.find("权限") != string::npos || msg.find("会员") != string::npos)
             throw Error("暂无播放或访问权限");
         if (msg.find("额度") != string::npos) throw Error("今日接口额度已用完");
@@ -302,6 +312,15 @@ Library OfficialCli::list(const Query& q) {
             t.liked = true;
         return result;
     };
+    auto favorites = [&] {
+        auto reply = run({"user", "favorite"}, "查看我喜欢的音乐");
+        const auto& content = data(reply);
+        favoriteId.clear();
+        if (content.isObject())
+            favoriteId = uuid(content["playlist"].isObject() ? content["playlist"] : content);
+        if (favoriteId.empty() && reply.isObject()) favoriteId = value(reply["playlistId"]);
+        return reply;
+    };
     JsonValue reply;
     switch (q.type) {
     case Feed::Created:
@@ -321,7 +340,14 @@ Library OfficialCli::list(const Query& q) {
         break;
     case Feed::Heart:
         if (q.offset > 0 && !q.refresh && !favoriteId.empty()) return hearts();
-        reply = run({"user", "favorite"}, "查看我喜欢的音乐");
+        reply = favorites();
+        break;
+    case Feed::Heartbeat:
+        if (favoriteId.empty()) favorites();
+        if (favoriteId.empty() || q.key.empty()) throw Error("未取得红心歌单编号，请刷新歌单");
+        reply = run(
+            {"recommend", "heartbeat", "--playlistId", favoriteId, "--songId", q.key, "--count", "20"},
+            "心动模式推荐");
         break;
     case Feed::Radio:
         reply =
@@ -331,10 +357,7 @@ Library OfficialCli::list(const Query& q) {
     bool lists = q.type == Feed::Created || q.type == Feed::Saved;
     const auto& content = data(reply);
     const JsonValue* records = rows(content, lists);
-    if (!records && q.type == Feed::Heart && content.isObject()) {
-        favoriteId = uuid(content["playlist"].isObject() ? content["playlist"] : content);
-        if (!favoriteId.empty()) return hearts();
-    }
+    if (q.type == Feed::Heart && !records && !favoriteId.empty()) return hearts();
     if (!records) throw Error(lists ? "歌单数据不完整" : "歌曲数据不完整");
     Library lib;
     for (const auto& item : *records) {
@@ -356,7 +379,7 @@ Library OfficialCli::list(const Query& q) {
     int count = int(lib.tracks.size() + lib.lists.size());
     if (!records->empty() && !count) throw Error("无法识别曲目编号");
     lib.total = q.offset + count;
-    if (q.type == Feed::Radio || q.type == Feed::Daily) return lib;
+    if (q.type == Feed::Radio || q.type == Feed::Daily || q.type == Feed::Heartbeat) return lib;
     if (content.isObject() && count >= 30)
         lib.total = std::max(lib.total, number(content["recordCount"]));
     if (lib.tracks.size() > 30) lib.tracks.resize(30);
@@ -381,7 +404,7 @@ vector<Line> OfficialCli::getLyrics(const string& id) {
     lyricOriginal = v.isObject() ? value(v["originalId"]) : "";
     return lyricLines;
 }
-Stream OfficialCli::resolve(const string& id, const string& original) {
+Stream OfficialCli::resolve(const string& id, const string& original, int bitrate) {
     if (id.empty()) throw Error("缺少官方播放编号");
     // Some song lists only include the opaque ID. The official lyric record
     // can also supply originalId. Reuse its lyrics on the player screen.
@@ -393,9 +416,14 @@ Stream OfficialCli::resolve(const string& id, const string& original) {
     if (numberId.empty() || numberId == "0" || numberId.find_first_not_of("0123456789") != string::npos)
         throw Error("缺少官方播放编号");
     Stream media;
-    if (!audioDirectory) audioDirectory = std::make_unique<BridgeDirectory>();
-    media.bridge = std::make_shared<Bridge>(*audioDirectory);
-    run({"play", "--song", "--encrypted-id", id, "--original-id", numberId}, "", audioDirectory->path);
+    // The CLI daemon may remember the first pipe path across screen sessions.
+    // Keep the directory for this process, but replace both endpoints per song.
+    static const BridgeDirectory audioDirectory;
+    media.bridge = std::make_shared<Bridge>(audioDirectory);
+    media.requestedRate = bitrate;
+    run({"play", "--song", "--encrypted-id", id, "--original-id", numberId, "--bitrate",
+         std::to_string(bitrate)},
+        "", audioDirectory.path);
     return media;
 }
 } // namespace q2

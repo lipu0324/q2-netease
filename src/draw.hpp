@@ -32,6 +32,7 @@ enum class Icon {
     Repeat,
     One,
     Shuffle,
+    Pulse,
     Ordered,
     Note,
     Album,

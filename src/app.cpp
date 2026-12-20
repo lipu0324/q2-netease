@@ -82,6 +82,8 @@ App::App(Paths p, Network n, AudioState& controls)
             const auto v = parse(raw);
             int br = number(v["rate"]);
             if (br == 128 || br == 192 || br == 320 || br == 999) bitrate = br;
+            int rate = number(v["cliRate"]);
+            if (rate == 128 || rate == 320 || rate == 999 || rate == 1999) cliRate = rate;
             queue.order = Order(std::clamp(number(v["order"]), 0, 3));
             for (auto& h : v["history"])
                 if (h.isString() && keyboard.history.size() < 8)
@@ -98,7 +100,8 @@ App::~App() {
 void App::preferences() {
     JsonValue p;
     p["rate"] = bitrate;
-    p["order"] = int(queue.order);
+    p["cliRate"] = cliRate;
+    p["order"] = queue.order == Order::Heartbeat ? 0 : int(queue.order);
     for (auto& h : keyboard.history)
         p["history"].append(h);
     writeFile(paths.data + "/prefs.json", encode(p));
@@ -141,6 +144,7 @@ void App::notify(string s) {
 void App::handle(const Error& e) {
     if (e.code >= 1406 && e.code <= 1408) {
         stop();
+        beforeHeartbeat.reset();
         queue.reset({}, -1, false);
         continuation.reset();
         ++queueId;
@@ -234,6 +238,7 @@ void App::load() {
     auto& s = top();
     if (s.pending) return;
     if (personal) profileNeeded = false;
+    if (s.cursor < 0) s.cursor = 0;
     s.started = now();
     s.pending = true;
     s.error.clear();
@@ -242,11 +247,28 @@ void App::load() {
     jobs.submit(
         [this, id, q = s.query](Service& api) {
             auto data = api.list(q);
+            if (q.type == Feed::Heartbeat) {
+                for (auto& t : data.tracks)
+                    t.recommended = !t.liked;
+                if (std::none_of(data.tracks.begin(), data.tracks.end(),
+                                 [](const Track& t) { return t.available; }))
+                    throw Error(data.tracks.empty() ? "暂时没有心动推荐" : "心动推荐暂无可播歌曲");
+            }
             return [this, id, data = std::move(data)]() mutable {
                 for (auto& screen : stack)
                     if (screen.serial == id) {
                         screen.pending = false;
                         screen.content = std::move(data);
+                        // Only replace playback after a valid response to an active request.
+                        if (screen.query.type == Feed::Heartbeat && &screen == &top() && !hidden) {
+                            auto& tracks = screen.content.tracks;
+                            auto first = std::find_if(tracks.begin(), tracks.end(),
+                                                      [](const Track& t) { return t.available; });
+                            screen.cursor = int(first - tracks.begin());
+                            dirty = true;
+                            choose(screen.cursor);
+                            return;
+                        }
                         screen.cursor = std::min(
                             screen.cursor, std::max(0, int(std::max(screen.content.lists.size(),
                                                                     screen.content.tracks.size())) -
@@ -279,6 +301,9 @@ void App::favorite() {
                 favoriting = false;
                 for (auto& t : queue.tracks)
                     if (t.id == id) t.liked = on;
+                if (beforeHeartbeat)
+                    for (auto& t : beforeHeartbeat->songs.tracks)
+                        if (t.id == id) t.liked = on;
                 for (auto& s : stack) {
                     if (s.query.type == Feed::Heart) s.query.refresh = true;
                     for (auto& t : s.content.tracks)
@@ -366,6 +391,7 @@ void App::record(const Status& s, string end) {
     if (!end.empty()) reportAt = 0;
 }
 void App::stop(string reason, bool keepOutput) {
+    heartbeatRequest.reset();
     ++trackId;
     auto s = player.stop(keepOutput);
     if (s.played && !reportAt) record(s, {});
@@ -461,7 +487,7 @@ void App::begin(bool resume) {
     fetching = dirty = true;
     playError.clear();
     jobs.submit(
-        [this, id, t, br = bitrate, pos](Service& api) {
+        [this, id, t, br = personal ? cliRate : bitrate, pos](Service& api) {
             auto result = api.resolve(t.id, br, t.original);
             return [this, id, t, result = std::move(result), pos]() mutable {
                 if (id != trackId) return;
@@ -524,7 +550,9 @@ void App::choose(int pos) {
         ++queueId;
         moreRadio = false;
         continuation.reset();
+        beforeHeartbeat.reset();
         queue.reset(s.content.tracks, pos, s.query.type == Feed::Radio);
+        if (s.query.type == Feed::Heartbeat) queue.order = Order::Heartbeat;
         int offset = s.query.offset + int(queue.tracks.size());
         if (queue.radio || offset < s.content.total) {
             continuation = s.query;
@@ -570,13 +598,87 @@ void App::toggle() {
         player.pause();
     dirty = true;
 }
+void App::startHeartbeat() {
+    if (!queue.current() || waitingMore) return;
+    heartbeatRequest = std::make_shared<int>(0);
+    auto request = std::weak_ptr<int>(heartbeatRequest);
+    notify("正在获取心动推荐");
+    jobs.submit(
+        [this, request, seed = queue.current()->id](Service& api) {
+            auto data = api.list({Feed::Heartbeat, seed, 0, false, true});
+            auto& songs = data.tracks;
+            songs.erase(std::remove_if(songs.begin(), songs.end(),
+                                       [&](const Track& t) { return !t.available || t.id == seed; }),
+                        songs.end());
+            if (songs.empty()) throw Error("暂无可播的心动推荐");
+            for (auto& song : songs)
+                song.recommended = !song.liked;
+            return [this, request, songs = std::move(songs)]() mutable {
+                if (request.expired() || !queue.current()) return;
+                heartbeatRequest.reset();
+                // Keep decoding the current track while replacing only the queue.
+                songs.insert(songs.begin(), *queue.current());
+                ++queueId;
+                moreRadio = false;
+                beforeHeartbeat = SavedQueue{std::move(queue), std::move(continuation)};
+                continuation.reset();
+                queue.reset(std::move(songs), 0, false);
+                queue.order = Order::Heartbeat;
+                if (top().page == Page::Queue) top().cursor = 0;
+                notify("心动模式 · 下一首开始推荐");
+            };
+        },
+        [this, request](Error e) {
+            if (request.expired()) return;
+            heartbeatRequest.reset();
+            // Keep the original playlist and let the cycle continue past an unavailable mode.
+            queue.order = Order::Sequential;
+            queue.select(queue.index);
+            preferences();
+            handle(e);
+        },
+        false, [request] { return request.expired(); });
+}
 void App::cycle() {
+    bool details = top().page == Page::Details;
     if (queue.radio) {
-        notify("私人漫游自动续播");
-        return;
+        if (!details) return notify("私人漫游自动续播");
+        ++queueId;
+        continuation.reset();
+        queue.radio = moreRadio = waitingMore = false;
+        queue.order = Order::Sequential;
+    } else if (heartbeatRequest) {
+        heartbeatRequest.reset();
+        queue.order = Order::Sequential;
+    } else if (queue.order == Order::Heartbeat) {
+        if (beforeHeartbeat && queue.current()) {
+            auto current = *queue.current();
+            queue = std::move(beforeHeartbeat->songs);
+            continuation = std::move(beforeHeartbeat->continuation);
+            beforeHeartbeat.reset();
+            ++queueId;
+            auto& tracks = queue.tracks;
+            auto found = std::find_if(tracks.begin(), tracks.end(),
+                                      [&](const Track& t) { return t.id == current.id; });
+            if (found == tracks.end()) {
+                if (tracks.size() < 600) {
+                    ++queue.index;
+                    tracks.insert(tracks.begin() + queue.index, current);
+                } else
+                    tracks[queue.index] = current;
+            } else
+                queue.index = int(found - tracks.begin());
+        }
+        queue.order = Order::Sequential;
+    } else if (details && queue.order == Order::Shuffle) {
+        return startHeartbeat();
+    } else if (details && queue.order == Order::Sequential) {
+        queue.order = Order::RepeatOne;
+    } else {
+        queue.order = Order((int(queue.order) + 1) % 4);
     }
-    queue.order = Order((int(queue.order) + 1) % 4);
     queue.select(queue.index);
+    if (top().page == Page::Queue) top().cursor = std::max(0, queue.index);
     const char* labels[] = {"顺序播放", "列表循环", "单曲循环", "随机播放"};
     notify(labels[int(queue.order)]);
     preferences();

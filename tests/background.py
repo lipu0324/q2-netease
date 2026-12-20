@@ -1,6 +1,7 @@
 """Q2 source, full-screen child, mock firmware and real MIPS playback on loopback."""
 
 import os
+import json
 import socket
 import subprocess
 import sys
@@ -151,7 +152,7 @@ def test(s, root, check_handoff=None):
         assert status()["state"] == "playing" and status()["title"] == "潮汐来信"
         assert art.read_bytes()[:2] == b"\xff\xd8"
         time.sleep(0.15)
-        sleeve = frame(s.root).crop((16, 54, 167, 205)).tobytes()
+        sleeve = frame(s.root).crop((16, 25, 167, 176)).tobytes()
         channel.sendto(b"w 16", str(INPUT))
         wait(lambda: volume.read_text().splitlines()[1] == "volume 43")
         print(
@@ -172,7 +173,7 @@ def test(s, root, check_handoff=None):
         FOLDER.mkdir(exist_ok=True, parents=True)
         restored = frame(s.root)
         restored.save(FOLDER / "restored.png")
-        assert restored.crop((16, 54, 167, 205)).tobytes() == sleeve
+        assert restored.crop((16, 25, 167, 176)).tobytes() == sleeve
         assert (data / "playcalls").read_text().splitlines() == ["1"]
         child.terminate()
         hidden()
@@ -235,6 +236,12 @@ def test(s, root, check_handoff=None):
         wait(lambda: frame(s.root).getpixel((340, 26)) == (255, 72, 102))
         tap(348, 25)
         wait(lambda: frame(s.root).getpixel((340, 26)) != (255, 72, 102))
+        for target in (320, 999):
+            tap(115, 68)
+            wait(
+                lambda: json.loads((data / "prefs.json").read_text()).get("cliRate")
+                == target
+            )
         tap(110, 249)
         assert child.wait(timeout=4) == 0
         wait(lambda: status() == {"state": "stopped", "wifi_hold": "0"})
@@ -244,9 +251,35 @@ def test(s, root, check_handoff=None):
             lambda: status()["wifi_hold"] == "1"
             and frame(s.root).getpixel((340, 26)) == (255, 72, 102)
         )
+        (data / "inline").touch()
+        tap(82, 230)
+        wait(lambda: frame(s.root).getpixel((10, 62)) == (255, 81, 101))
+        frame(s.root).save(FOLDER / "heartbeat-entry.png")
+        tap(253, 23)
+        wait(
+            lambda: status().get("title") == "星河入海"
+            and status()["state"] == "playing"
+        )
+        sound()
+        assert (data / "seeds").read_text().strip() == f"{1:032x}"
+        assert (data / "requests").read_text().splitlines()[-1] == "999"
         key(170)
-        assert child.wait(timeout=4) == 0
-        wait(lambda: status()["wifi_hold"] == "0")
+        wait(lambda: frame(s.root).getpixel((10, 106)) == (255, 81, 101))
+        frame(s.root).save(FOLDER / "heartbeat.png")
+        key(170)
+        key(170)
+        key(170)
+        hidden()
+        media("n")
+        wait(
+            lambda: status().get("title") == "潮汐来信"
+            and status()["state"] == "playing"
+        )
+        sound()
+        print(
+            "Touch heartbeat, inline favorites, background skip and PCM passed",
+            flush=True,
+        )
         service.terminate()
         assert service.wait(3) == 0
         assert not any(

@@ -100,6 +100,14 @@ def run(package):
         for key in ("appId", "privateKey"):
             assert not command(*cli_args, cli / "setup.cjs", key)
         (data / "private.pem").unlink()
+        # Exercise the shipped option parser without signing in or requesting media.
+        reply = json.loads(
+            command(*cli_args, official, "play", "--song", "--bitrate", "999")
+        )
+        assert reply["success"] is False and "登录" in reply["message"]
+        print(
+            "Packaged CLI accepted play --song --bitrate 999 before login", flush=True
+        )
         status = json.loads(command(*cli_args, official, "login", "--check"))
         assert status["success"] is False and "未登录" in status["message"]
         print(
@@ -125,6 +133,6 @@ def run(package):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "archive", nargs="?", type=Path, default=ROOT / "dist/q2-netease-v0.4.1.zip"
+        "archive", nargs="?", type=Path, default=ROOT / "dist/q2-netease-v0.4.3.zip"
     )
     run(parser.parse_args().archive)

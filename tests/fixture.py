@@ -117,7 +117,7 @@ class Handler(BaseHTTPRequestHandler):
             assert args["signType"] == "RSA_SHA256" and args["appId"] == "fixture"
             assert abs(int(args["timestamp"]) - time.time() * 1000) < 300000
             device = json.loads(args["device"])
-            assert device["deviceId"].isalnum() and device["appVer"] == "0.4.1"
+            assert device["deviceId"].isalnum() and device["appVer"] == "0.4.3"
             assert 0 < len(device["deviceId"]) <= 64
             biz = json.loads(args["bizContent"])
             s.calls.append((op, biz))
@@ -200,6 +200,13 @@ class Handler(BaseHTTPRequestHandler):
         if op == "recommend/songlist/get/v2":
             assert self.command == "GET" and b["limit"] == 30
             return ok([song(i) for i in range(7)])
+        if op == "song/play/intelligence/get":
+            assert b["playlistId"] == "star" and b["count"] == 20
+            if b["type"] == "fromPlayOne":
+                assert b["songId"] == "0"
+            else:
+                assert b["type"] == "fromPlayAll" and b["songId"] in s.hearts
+            return ok([song(6), dict(song(4), alg="heartbeat-test"), song(2)])
         if op == "playlist/star/get/v2":
             return ok({"id": "star"})
         if op in ("playlist/created/get/v2", "playlist/subed/get/v2"):
