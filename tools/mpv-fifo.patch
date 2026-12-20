@@ -1,0 +1,24 @@
+--- a/audio/out/ao_pcm.c
++++ b/audio/out/ao_pcm.c
+@@ -24,0 +25,2 @@
++#include <poll.h>
++#include <sys/stat.h>
+@@ -50,0 +53 @@
++    bool pipe_output;
+@@ -165,0 +169,8 @@
++    // Q2 reads raw stereo S16 samples at the sound device's clock. Do not
++    // hold the AO lock waiting for a paused reader to consume a large write.
++    struct stat st;
++    if (!priv->waveheader && fstat(fileno(priv->fp), &st) == 0 && S_ISFIFO(st.st_mode)) {
++        priv->pipe_output = true;
++        setvbuf(priv->fp, NULL, _IONBF, 0);
++        ao->device_buffer = 4096 / (ao->channels.num * af_fmt_to_bytes(ao->format));
++    }
+@@ -209,0 +221 @@
++    struct priv *priv = ao->priv;
+@@ -210,0 +223,5 @@
++    if (priv->pipe_output) {
++        struct pollfd fd = { .fd = fileno(priv->fp), .events = POLLOUT };
++        if (poll(&fd, 1, 0) != 1 || !(fd.revents & POLLOUT))
++            state->free_samples = 0;
++    }

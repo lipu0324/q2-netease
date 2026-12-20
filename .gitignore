@@ -1,0 +1,22 @@
+/build/
+/dist/
+/cli/node_modules/
+/graphify-out/
+__pycache__/
+
+# Card installs, local developer credentials and sign-in state
+.netease/
+.q2/
+userdata/
+.config/ncm-cli/
+.cli-app
+config.json
+session.json
+credentials.enc.json
+tokens.enc.json
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+.env.*

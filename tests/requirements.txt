@@ -1,0 +1,5 @@
+Pillow>=10.2
+cryptography>=41
+imageio-ffmpeg>=0.6
+zxing-cpp>=2.2
+meson>=1.5,<2
