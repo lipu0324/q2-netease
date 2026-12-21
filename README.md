@@ -2,12 +2,12 @@
 
 在装有 [Q2 Pod](https://github.com/DiamondBond/q2-pod) 的山灵 Q2 上听网易云音乐。点「流媒体 → 网易云音乐」进入全屏，转滚轮调音量，按实体键切歌。长按返回键收起界面，音乐继续播放。
 
-**[查看已发布的安装包](https://github.com/lipu0324/q2-netease/releases)** · [首次安装](#第一次安装) · [升级](#更新和故障排查) · [从源码构建](BUILD.md)
+**[下载 v0.4.3 安装包](https://github.com/lipu0324/q2-netease/releases/download/v0.4.3/q2-netease-v0.4.3.zip)** · [下载离线演示](https://github.com/lipu0324/q2-netease/releases/download/v0.4.3/q2-netease-v0.4.3-preview.html) · [版本说明与校验文件](https://github.com/lipu0324/q2-netease/releases/tag/v0.4.3) · [首次安装](#第一次安装) · [升级](#更新和故障排查) · [从源码构建](BUILD.md)
 
 > [!IMPORTANT]
 > **在线听歌需要自行申请[网易云音乐开放平台个人应用](https://developer.music.163.com/st/developer/apply/account?type=INDIVIDUAL)，准备自己的 AppID 和配套 RSA 私钥。** 仓库和安装包不提供共享凭据。手机扫码用于授权音乐账号，不能代替应用凭据。
 >
-> 没有 AppID 也可以试用。按[构建指南](BUILD.md)生成离线演示，用浏览器打开 HTML 文件即可体验示例歌单、合成音乐和播放界面。
+> 没有 AppID 也可以试用。下载离线演示，用浏览器打开 HTML 文件即可体验示例歌单、合成音乐和播放界面。
 
 | 播放详情 · 默认 | 全屏封面 | 滚动歌词 |
 | :---: | :---: | :---: |
@@ -49,7 +49,7 @@
 
 ### 2. 解压安装包
 
-从 [Releases](https://github.com/lipu0324/q2-netease/releases) 下载对应版本的安装包，直接解压到存储卡根目录。本文介绍 v0.4.3，旧版功能和截图可能不同。如果发布页还没有所需版本，可以[从源码构建](BUILD.md) `q2-netease-v0.4.3.zip`。GitHub 自动生成的 `Source code` 压缩包用于开发，不能直接装到 Q2。
+从 [Releases](https://github.com/lipu0324/q2-netease/releases/tag/v0.4.3) 下载 `q2-netease-v0.4.3.zip`，直接解压到存储卡根目录。GitHub 自动生成的 `Source code` 压缩包用于开发，不能直接装到 Q2。
 
 打开文件管理器的「显示隐藏文件」。首次安装时应用目录是 `.netease/`。如果固件已经把它迁移到 `.q2/apps/netease/`，后续操作都在迁移后的目录进行，只保留一份。
 
